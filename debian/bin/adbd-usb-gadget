@@ -35,9 +35,9 @@ setup()
     echo 0x18D1 > idVendor
 
     model="ADB device"
-    #Update SoC serial number (if available) as USB product string
+    # Update SoC serial number (if available) as USB product string
     if [ -e /sys/devices/soc0/serial_number ]; then
-    model="`hostname`_SN:$(printf '%x' "$(tr -d ' \n' < /sys/devices/soc0/serial_number)")"
+        model="$(hostname)_SN:$(printf '%x' "$(tr -d ' \n' < /sys/devices/soc0/serial_number)")"
     fi
 
     echo "Debian" > strings/0x409/manufacturer
