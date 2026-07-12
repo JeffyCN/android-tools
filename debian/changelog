@@ -1,3 +1,16 @@
+android-platform-tools (34.0.5-13) unstable; urgency=medium
+
+  [ Roger Shimizu ]
+  * debian/rules: Use dh_makeshlibs to specify the lib version
+    (Closes: #1024902).
+  * debian/rules: Update the lib dependencies to fix FTBFS with make
+                  --shuffle=reverse (Closes: #1105254)
+
+  [ Phanendra Yarra ]
+  * adbd-usb-gadget: add SoC serial to USB product string
+
+ -- Roger Shimizu <rosh@debian.org>  Sat, 11 Jul 2026 21:30:39 -0700
+
 android-platform-tools (34.0.5-12) unstable; urgency=medium
 
   * debian/control:
