@@ -29,34 +29,42 @@
 #include <memory>
 #include <thread>
 
+#ifndef ADBD_NO_SSL
 #include <adb/crypto/rsa_2048_key.h>
 #include <adb/tls/adb_ca_list.h>
 #include "openssl/openssl_compat.h"
-#include <adbd_auth.h>
-#include <android-base/file.h>
-#include <android-base/no_destructor.h>
-#include <android-base/strings.h>
 #include <crypto_utils/android_pubkey.h>
 #include <openssl/obj_mac.h>
 #include <openssl/rsa.h>
 #include <openssl/sha.h>
 #include <openssl/ssl.h>
+#endif
+#include <adbd_auth.h>
+#include <android-base/file.h>
+#include <android-base/no_destructor.h>
+#include <android-base/strings.h>
 
 #include "adb.h"
 #include "adb_auth.h"
 #include "adb_io.h"
+#ifndef ADBD_NO_SSL
 #include "adb_wifi.h"
+#endif
 #include "fdevent/fdevent.h"
 #include "transport.h"
 #include "types.h"
 
+#ifndef ADBD_NO_SSL
 using namespace adb::crypto;
 using namespace adb::tls;
+#endif
 using namespace std::chrono_literals;
 
 static AdbdAuthContext* auth_ctx;
 
+#ifndef ADBD_NO_SSL
 static RSA* rsa_pkey = nullptr;
+#endif
 
 static void adb_disconnected(void* unused, atransport* t);
 static struct adisconnect adb_disconnect = {adb_disconnected, nullptr};
@@ -176,6 +184,8 @@ b64_pton(char const* src, u_char* target, size_t targsize)
     }
 }
 
+
+#ifndef ADBD_NO_SSL
 static void IteratePublicKeys(std::function<bool(std::string_view public_key)> f) {
     adbd_auth_get_public_keys(
             auth_ctx,
@@ -185,6 +195,9 @@ static void IteratePublicKeys(std::function<bool(std::string_view public_key)> f
             &f);
 }
 
+#endif /* !ADBD_NO_SSL */
+
+#ifndef ADBD_NO_SSL
 bssl::UniquePtr<STACK_OF(X509_NAME)> adbd_tls_client_ca_list() {
     if (!auth_required) {
         return nullptr;
@@ -233,9 +246,15 @@ bssl::UniquePtr<STACK_OF(X509_NAME)> adbd_tls_client_ca_list() {
 
     return ca_list;
 }
+#endif /* !ADBD_NO_SSL */
 
 bool adbd_auth_verify(const char* token, size_t token_size, const std::string& sig,
                       std::string* auth_key) {
+#ifdef ADBD_NO_SSL
+    LOG(INFO) << "SSL support disabled; rejecting auth signature";
+    auth_key->clear();
+    return false;
+#else
     bool authorized = false;
     auth_key->clear();
 
@@ -269,6 +288,7 @@ bool adbd_auth_verify(const char* token, size_t token_size, const std::string& s
     });
 
     return authorized;
+#endif /* !ADBD_NO_SSL */
 }
 
 static bool adbd_auth_generate_token(void* token, size_t token_size) {
@@ -341,7 +361,9 @@ void adbd_auth_init(void) {
     cb.key_authorized = adbd_auth_key_authorized;
     cb.key_removed = adbd_key_removed;
     auth_ctx = adbd_auth_new(&cb);
+#ifndef ADBD_NO_SSL
     adbd_wifi_init(auth_ctx);
+#endif
     std::thread([]() {
         adb_thread_setname("adbd auth");
         adbd_auth_run(auth_ctx);
@@ -408,6 +430,7 @@ void adbd_notify_framework_connected_key(atransport* t) {
 #endif
 }
 
+#ifndef ADBD_NO_SSL
 int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
     if (!auth_required) {
         // Any key will do.
@@ -491,3 +514,5 @@ void adbd_auth_tls_handshake(atransport* t) {
         }
     }).detach();
 }
+
+#endif /* !ADBD_NO_SSL */

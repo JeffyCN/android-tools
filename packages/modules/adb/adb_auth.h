@@ -17,14 +17,21 @@
 #ifndef __ADB_AUTH_H
 #define __ADB_AUTH_H
 
+#ifndef ADBD_NO_SSL
 #include "openssl/openssl_compat.h"
+#endif
 
 #include "adb.h"
 
 #include <deque>
 #include <memory>
 
+#ifndef ADBD_NO_SSL
 #include <openssl/rsa.h>
+#else
+struct rsa_st;
+typedef struct rsa_st RSA;
+#endif
 
 /* AUTH packets first argument */
 /* Request */
@@ -77,8 +84,10 @@ void adbd_notify_framework_connected_key(atransport* t);
 void send_auth_request(atransport *t);
 
 void adbd_auth_tls_handshake(atransport* t);
+#ifndef ADBD_NO_SSL
 int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key);
 bssl::UniquePtr<STACK_OF(X509_NAME)> adbd_tls_client_ca_list();
+#endif
 
 #endif // ADB_HOST
 

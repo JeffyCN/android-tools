@@ -428,12 +428,16 @@ void handle_packet(apacket *p, atransport *t)
         handle_new_connection(t, p);
         break;
     case A_STLS:  // TLS(version, "")
+#ifdef ADBD_NO_SSL
+        LOG(ERROR) << "TLS is not supported in this build";
+#else
         t->use_tls = true;
 #if ADB_HOST
         send_tls_request(t);
         adb_auth_tls_handshake(t);
 #else
         adbd_auth_tls_handshake(t);
+#endif
 #endif
         break;
 

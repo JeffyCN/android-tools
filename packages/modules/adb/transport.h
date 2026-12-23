@@ -36,7 +36,12 @@
 
 #include <android-base/macros.h>
 #include <android-base/thread_annotations.h>
+#ifndef ADBD_NO_SSL
 #include <openssl/rsa.h>
+#else
+struct rsa_st;
+typedef struct rsa_st RSA;
+#endif
 
 #include "adb.h"
 #include "adb_unique_fd.h"
@@ -208,7 +213,9 @@ struct FdConnection : public BlockingConnection {
     bool DispatchWrite(void* buf, size_t len);
 
     unique_fd fd_;
+#ifndef ADBD_NO_SSL
     std::unique_ptr<adb::tls::TlsConnection> tls_;
+#endif
 };
 
 // Waits for a transport's connection to be not pending. This is a separate

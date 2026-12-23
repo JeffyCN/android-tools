@@ -36,9 +36,13 @@
 #include <string>
 #include <thread>
 
+#ifndef ADBD_NO_SSL
 #include <adb/crypto/rsa_2048_key.h>
 #include <adb/crypto/x509_generator.h>
+#endif
+#ifndef ADBD_NO_SSL
 #include <adb/tls/tls_connection.h>
+#endif
 #include <android-base/logging.h>
 #include <android-base/no_destructor.h>
 #include <android-base/parsenetaddress.h>
@@ -59,11 +63,15 @@
 #include "client/usb.h"
 #endif
 
+#ifndef ADBD_NO_SSL
 using namespace adb::crypto;
 using namespace adb::tls;
+#endif
 using namespace std::string_literals;
 using android::base::ScopedLockAssertion;
+#ifndef ADBD_NO_SSL
 using TlsError = TlsConnection::TlsError;
+#endif
 
 static void remove_transport(atransport* transport);
 static void transport_destroy(atransport* transport);
@@ -441,6 +449,7 @@ FdConnection::FdConnection(unique_fd fd) : fd_(std::move(fd)) {}
 FdConnection::~FdConnection() {}
 
 bool FdConnection::DispatchRead(void* buf, size_t len) {
+#ifndef ADBD_NO_SSL
     if (tls_ != nullptr) {
         // The TlsConnection doesn't allow 0 byte reads
         if (len == 0) {
@@ -450,9 +459,13 @@ bool FdConnection::DispatchRead(void* buf, size_t len) {
     }
 
     return ReadFdExactly(fd_.get(), buf, len);
+#else
+    return ReadFdExactly(fd_.get(), buf, len);
+#endif /* !ADBD_NO_SSL */
 }
 
 bool FdConnection::DispatchWrite(void* buf, size_t len) {
+#ifndef ADBD_NO_SSL
     if (tls_ != nullptr) {
         // The TlsConnection doesn't allow 0 byte writes
         if (len == 0) {
@@ -462,6 +475,7 @@ bool FdConnection::DispatchWrite(void* buf, size_t len) {
     }
 
     return WriteFdExactly(fd_.get(), buf, len);
+#endif /* !ADBD_NO_SSL */
 }
 
 bool FdConnection::Read(apacket* packet) {
@@ -502,6 +516,10 @@ bool FdConnection::Write(apacket* packet) {
 }
 
 bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+#ifdef ADBD_NO_SSL
+    LOG(ERROR) << "TLS is not supported in this build";
+    return false;
+#else
     bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
     if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
         LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
@@ -545,6 +563,7 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
 
     tls_.reset();
     return false;
+#endif /* !ADBD_NO_SSL */
 }
 
 void FdConnection::Close() {
