@@ -53,13 +53,12 @@ class TlsConnectionImpl : public TlsConnection {
     bool WriteFully(std::string_view data) override;
 
     static bssl::UniquePtr<EVP_PKEY> EvpPkeyFromPEM(std::string_view pem);
-    static bssl::UniquePtr<CRYPTO_BUFFER> BufferFromPEM(std::string_view pem);
+    static bssl::UniquePtr<X509> ReadPEMCertificate(std::string_view pem);
 
   private:
     static int SSLSetCertVerifyCb(X509_STORE_CTX* ctx, void* opaque);
     static int SSLSetCertCb(SSL* ssl, void* opaque);
 
-    static bssl::UniquePtr<X509> X509FromBuffer(bssl::UniquePtr<CRYPTO_BUFFER> buffer);
     static const char* SSLErrorString();
     void Invalidate();
     TlsError GetFailureReason(int err);
@@ -67,7 +66,7 @@ class TlsConnectionImpl : public TlsConnection {
 
     Role role_;
     bssl::UniquePtr<EVP_PKEY> priv_key_;
-    bssl::UniquePtr<CRYPTO_BUFFER> cert_;
+    bssl::UniquePtr<X509> cert_;
 
     bssl::UniquePtr<STACK_OF(X509_NAME)> ca_list_;
     bssl::UniquePtr<SSL_CTX> ssl_ctx_;
@@ -87,7 +86,7 @@ TlsConnectionImpl::TlsConnectionImpl(Role role, std::string_view cert, std::stri
     : role_(role), fd_(fd) {
     CHECK(!cert.empty() && !priv_key.empty());
     LOG(INFO) << RoleToString() << "Initializing adbwifi TlsConnection";
-    cert_ = BufferFromPEM(cert);
+    cert_ = ReadPEMCertificate(cert);
     CHECK(cert_);
     priv_key_ = EvpPkeyFromPEM(priv_key);
     CHECK(priv_key_);
@@ -113,31 +112,13 @@ bssl::UniquePtr<EVP_PKEY> TlsConnectionImpl::EvpPkeyFromPEM(std::string_view pem
 }
 
 // static
-bssl::UniquePtr<CRYPTO_BUFFER> TlsConnectionImpl::BufferFromPEM(std::string_view pem) {
+bssl::UniquePtr<X509> TlsConnectionImpl::ReadPEMCertificate(std::string_view pem) {
     bssl::UniquePtr<BIO> bio(BIO_new_mem_buf(pem.data(), pem.size()));
-    char* name = nullptr;
-    char* header = nullptr;
-    uint8_t* data = nullptr;
-    long data_len = 0;
-
-    if (!PEM_read_bio(bio.get(), &name, &header, &data, &data_len)) {
+    bssl::UniquePtr<X509> x509(PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr));
+    if (x509 == nullptr) {
         LOG(ERROR) << "Failed to read certificate";
-        return nullptr;
     }
-    OPENSSL_free(name);
-    OPENSSL_free(header);
-
-    auto ret = bssl::UniquePtr<CRYPTO_BUFFER>(CRYPTO_BUFFER_new(data, data_len, nullptr));
-    OPENSSL_free(data);
-    return ret;
-}
-
-// static
-bssl::UniquePtr<X509> TlsConnectionImpl::X509FromBuffer(bssl::UniquePtr<CRYPTO_BUFFER> buffer) {
-    if (!buffer) {
-        return nullptr;
-    }
-    return bssl::UniquePtr<X509>(X509_parse_from_buffer(buffer.get()));
+    return x509;
 }
 
 // static
@@ -153,8 +134,8 @@ int TlsConnectionImpl::SSLSetCertCb(SSL* ssl, void* opaque) {
 }
 
 bool TlsConnectionImpl::AddTrustedCertificate(std::string_view cert) {
-    // Create X509 buffer from the certificate string
-    auto buf = X509FromBuffer(BufferFromPEM(cert));
+    // Read the certificate from the PEM string
+    auto buf = ReadPEMCertificate(cert);
     if (buf == nullptr) {
         LOG(ERROR) << RoleToString() << "Failed to create a X509 buffer for the certificate.";
         return false;
@@ -202,7 +183,9 @@ TlsConnection::TlsError TlsConnectionImpl::GetFailureReason(int err) {
         case SSL_R_SSLV3_ALERT_CERTIFICATE_UNKNOWN:
         case SSL_R_TLSV1_ALERT_ACCESS_DENIED:
         case SSL_R_TLSV1_ALERT_UNKNOWN_CA:
+#ifdef SSL_R_TLSV1_CERTIFICATE_REQUIRED
         case SSL_R_TLSV1_CERTIFICATE_REQUIRED:
+#endif
             return TlsError::PeerRejectedCertificate;
         case SSL_R_CERTIFICATE_VERIFY_FAILED:
             return TlsError::CertificateRejected;
@@ -249,11 +232,9 @@ TlsConnection::TlsError TlsConnectionImpl::DoHandshake() {
     }
 
     // Register our certificate and private key.
-    std::vector<CRYPTO_BUFFER*> cert_chain = {
-            cert_.get(),
-    };
-    if (!SSL_CTX_set_chain_and_key(ssl_ctx_.get(), cert_chain.data(), cert_chain.size(),
-                                   priv_key_.get(), nullptr)) {
+    if (SSL_CTX_use_certificate(ssl_ctx_.get(), cert_.get()) != 1 ||
+        SSL_CTX_use_PrivateKey(ssl_ctx_.get(), priv_key_.get()) != 1 ||
+        SSL_CTX_check_private_key(ssl_ctx_.get()) != 1) {
         LOG(ERROR) << RoleToString()
                    << "Unable to register the certificate chain file and private key ["
                    << SSLErrorString() << "]";
@@ -372,20 +353,18 @@ std::unique_ptr<TlsConnection> TlsConnection::Create(TlsConnection::Role role,
 // static
 bool TlsConnection::SetCertAndKey(SSL* ssl, std::string_view cert, std::string_view priv_key) {
     CHECK(ssl);
-    // Note: declaring these in local scope is okay because
-    // SSL_set_chain_and_key will increase the refcount (bssl::UpRef).
-    auto x509_cert = TlsConnectionImpl::BufferFromPEM(cert);
+    // Note: declaring these in local scope is okay because SSL_use_* will
+    // increase the reference count of the certificate and the key.
+    auto x509_cert = TlsConnectionImpl::ReadPEMCertificate(cert);
     auto evp_pkey = TlsConnectionImpl::EvpPkeyFromPEM(priv_key);
     if (x509_cert == nullptr || evp_pkey == nullptr) {
         return false;
     }
 
-    std::vector<CRYPTO_BUFFER*> cert_chain = {
-            x509_cert.get(),
-    };
-    if (!SSL_set_chain_and_key(ssl, cert_chain.data(), cert_chain.size(), evp_pkey.get(),
-                               nullptr)) {
-        LOG(ERROR) << "SSL_set_chain_and_key failed";
+    if (SSL_use_certificate(ssl, x509_cert.get()) != 1 ||
+        SSL_use_PrivateKey(ssl, evp_pkey.get()) != 1 ||
+        SSL_check_private_key(ssl) != 1) {
+        LOG(ERROR) << "Failed to set the certificate and the private key";
         return false;
     }
 
