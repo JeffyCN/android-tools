@@ -256,6 +256,18 @@ int adbd_main(int server_port) {
     // adbd_auth_init will spawn a thread, so we need to defer it until after selinux transitions.
     adbd_auth_init();
 
+#if !defined(__ANDROID__)
+    /* Claim the default server port with a smartsocket listener, so that a
+     * target-built adb client (ADB_HOST_ON_TARGET) can talk to this daemon
+     * directly instead of spawning its own server. */
+    std::string smartsocket_error;
+    std::string smartsocket_name = android::base::StringPrintf("tcp:%d", server_port);
+    if (install_listener(smartsocket_name, "*smartsocket*", nullptr, 0, nullptr,
+                         &smartsocket_error) != INSTALL_STATUS_OK) {
+        LOG(FATAL) << "Could not install *smartsocket* listener: " << smartsocket_error;
+    }
+#endif
+
     // If a TCP port is configured, listen on that port and skip USB.
     std::vector<std::string> addrs;
     std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");

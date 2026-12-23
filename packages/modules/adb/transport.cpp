@@ -970,7 +970,6 @@ static void transport_destroy(atransport* t) {
     remove_transport(t);
 }
 
-#if ADB_HOST
 static int qual_match(const std::string& to_test, const char* prefix, const std::string& qual,
                       bool sanitize_qual) {
     if (to_test.empty()) /* Return true if both the qual and to_test are empty strings. */
@@ -997,6 +996,7 @@ static int qual_match(const std::string& to_test, const char* prefix, const std:
 // Contains either a device serial string or a USB device address like "usb:2-6"
 const char* __transport_server_one_device = nullptr;
 
+#if ADB_HOST
 void transport_set_one_device(const char* adb_one_device) {
     __transport_server_one_device = adb_one_device;
 }
@@ -1021,6 +1021,7 @@ bool transport_server_owns_device(std::string_view dev_path, std::string_view se
     return serial.compare(__transport_server_one_device) == 0 ||
            dev_path.compare(__transport_server_one_device) == 0;
 }
+#endif
 
 atransport* acquire_one_transport(TransportType type, const char* serial, TransportId transport_id,
                                   bool* is_ambiguous, std::string* error_out,
@@ -1135,6 +1136,7 @@ atransport* acquire_one_transport(TransportType type, const char* serial, Transp
 
     return result;
 }
+#if ADB_HOST
 
 bool ConnectionWaitable::WaitForConnection(std::chrono::milliseconds timeout) {
     std::unique_lock<std::mutex> lock(mutex_);
@@ -1396,7 +1398,6 @@ void atransport::RunDisconnects() {
     disconnects_.clear();
 }
 
-#if ADB_HOST
 bool atransport::MatchesTarget(const std::string& target) const {
     if (!serial.empty()) {
         if (target == serial) {
@@ -1433,6 +1434,7 @@ bool atransport::MatchesTarget(const std::string& target) const {
            qual_match(target, "device:", device, false);
 }
 
+#if ADB_HOST
 void atransport::SetConnectionEstablished(bool success) {
     connection_waitable_->SetConnectionEstablished(success);
 }

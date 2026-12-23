@@ -374,7 +374,6 @@ class atransport : public enable_weak_from_this<atransport> {
     bool Detach(std::string* error);
 #endif
 
-#if ADB_HOST
     // Returns true if |target| matches this transport. A matching |target| can be any of:
     //   * <serial>
     //   * <devpath>
@@ -390,6 +389,7 @@ class atransport : public enable_weak_from_this<atransport> {
     // This is to make it easier to use the same network target for both fastboot and adb.
     bool MatchesTarget(const std::string& target) const;
 
+#if ADB_HOST
     // Notifies that the atransport is no longer waiting for the connection
     // being established.
     void SetConnectionEstablished(bool success);

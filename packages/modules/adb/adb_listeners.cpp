@@ -73,7 +73,6 @@ static auto& listener_list_mutex = *new std::mutex();
 typedef std::list<std::unique_ptr<alistener>> ListenerList;
 static ListenerList& listener_list GUARDED_BY(listener_list_mutex) = *new ListenerList();
 
-#if ADB_HOST
 static void ss_listener_event_func(int _fd, unsigned ev, void *_l) {
     if (ev & FDE_READ) {
         unique_fd fd(adb_socket_accept(_fd, nullptr, nullptr));
@@ -89,7 +88,6 @@ static void ss_listener_event_func(int _fd, unsigned ev, void *_l) {
         }
     }
 }
-#endif
 
 static void listener_event_func(int _fd, unsigned ev, void* _l)
 {
@@ -230,11 +228,7 @@ InstallStatus EXCLUDES(listener_list_mutex) install_listener(const std::string& 
 
     close_on_exec(listener->fd);
     if (listener->connect_to == "*smartsocket*") {
-#if ADB_HOST
         listener->fde = fdevent_create(listener->fd, ss_listener_event_func, listener.get());
-#else
-        LOG(FATAL) << "attempted to connect to *smartsocket* in daemon";
-#endif
     } else {
         listener->fde = fdevent_create(listener->fd, listener_event_func, listener.get());
     }
