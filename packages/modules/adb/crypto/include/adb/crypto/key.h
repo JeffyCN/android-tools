@@ -19,6 +19,7 @@
 #include <string>
 
 #include <openssl/evp.h>
+#include "openssl/openssl_compat.h"
 
 #include "key_type.pb.h"
 

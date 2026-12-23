@@ -32,13 +32,14 @@
 #include <adb/crypto/rsa_2048_key.h>
 #include <adb/crypto/x509_generator.h>
 #include <adb/tls/adb_ca_list.h>
+#include "openssl/openssl_compat.h"
 #include <adb/tls/tls_connection.h>
 #include <android-base/errors.h>
 #include <android-base/file.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <crypto_utils/android_pubkey.h>
-#include <openssl/base64.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/objects.h>
 #include <openssl/pem.h>

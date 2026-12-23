@@ -31,6 +31,7 @@
 
 #include <adb/crypto/rsa_2048_key.h>
 #include <adb/tls/adb_ca_list.h>
+#include "openssl/openssl_compat.h"
 #include <adbd_auth.h>
 #include <android-base/file.h>
 #include <android-base/no_destructor.h>

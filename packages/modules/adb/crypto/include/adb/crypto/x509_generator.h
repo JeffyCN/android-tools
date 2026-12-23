@@ -16,7 +16,10 @@
 
 #pragma once
 
+#include <string>
+
 #include <openssl/x509v3.h>
+#include "openssl/openssl_compat.h"
 
 namespace adb {
 namespace crypto {

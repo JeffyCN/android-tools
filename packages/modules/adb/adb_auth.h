@@ -17,6 +17,8 @@
 #ifndef __ADB_AUTH_H
 #define __ADB_AUTH_H
 
+#include "openssl/openssl_compat.h"
+
 #include "adb.h"
 
 #include <deque>

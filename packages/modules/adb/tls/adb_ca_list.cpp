@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <android-base/logging.h>
+#include "openssl/openssl_compat.h"
 #include <android-base/strings.h>
 #include <openssl/ssl.h>
 

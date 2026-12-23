@@ -20,12 +20,12 @@
 
 #include <android-base/file.h>
 #include <android-base/stringprintf.h>
-#include <openssl/base64.h>
 
 #include "adb_client.h"
 #include "adb_utils.h"
 #include "commandline.h"
 #include "sysdeps.h"
+#include "openssl/openssl_compat.h"
 
 using namespace std::literals;
 

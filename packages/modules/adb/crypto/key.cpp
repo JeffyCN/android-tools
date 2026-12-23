@@ -17,6 +17,7 @@
 #include "adb/crypto/key.h"
 
 #include <android-base/logging.h>
+#include "openssl/openssl_compat.h"
 #include <openssl/bn.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>

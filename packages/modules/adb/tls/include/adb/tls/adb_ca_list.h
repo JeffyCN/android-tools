@@ -16,7 +16,8 @@
 
 #pragma once
 
-#include <openssl/base.h>
+#include <openssl/x509.h>
+#include "openssl/openssl_compat.h"
 #include <optional>
 #include <string>
 

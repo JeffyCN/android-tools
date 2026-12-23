@@ -17,6 +17,7 @@
 #include "adb/crypto/rsa_2048_key.h"
 
 #include <android-base/logging.h>
+#include "openssl/openssl_compat.h"
 #include <crypto_utils/android_pubkey.h>
 #include <openssl/bn.h>
 #include <openssl/rsa.h>

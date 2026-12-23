@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <android-base/logging.h>
+#include "openssl/openssl_compat.h"
 #include <crypto_utils/android_pubkey.h>
 #include <openssl/bn.h>
 #include <openssl/pem.h>

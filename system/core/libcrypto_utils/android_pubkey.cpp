@@ -22,6 +22,18 @@
 
 #include <openssl/bn.h>
 
+// BoringSSL helpers that OpenSSL does not provide.
+static BIGNUM* BN_le2bn(const uint8_t* in, size_t len, BIGNUM* ret) {
+    uint8_t buf[ANDROID_PUBKEY_MODULUS_SIZE];
+    if (len > sizeof(buf)) return NULL;
+    for (size_t i = 0; i < len; i++) buf[i] = in[len - 1 - i];
+    return BN_bin2bn(buf, (int)len, ret);
+}
+
+static int BN_bn2le_padded(uint8_t* out, size_t len, const BIGNUM* in) {
+    return BN_bn2lebinpad(in, out, (int)len) == (int)len;
+}
+
 // Better safe than sorry.
 #if (ANDROID_PUBKEY_MODULUS_SIZE % 4) != 0
 #error RSA modulus size must be multiple of the word size!

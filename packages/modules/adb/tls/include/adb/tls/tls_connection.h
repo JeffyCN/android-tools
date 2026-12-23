@@ -20,11 +20,13 @@
 #include <stdint.h>
 
 #include <functional>
+#include <memory>
 #include <string_view>
 #include <vector>
 
 #include <android-base/unique_fd.h>
 #include <openssl/ssl.h>
+#include "openssl/openssl_compat.h"
 #include <openssl/x509.h>
 
 namespace adb {
