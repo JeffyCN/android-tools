@@ -475,6 +475,8 @@ bool FdConnection::DispatchWrite(void* buf, size_t len) {
     }
 
     return WriteFdExactly(fd_.get(), buf, len);
+#else
+    return WriteFdExactly(fd_.get(), buf, len);
 #endif /* !ADBD_NO_SSL */
 }
 
