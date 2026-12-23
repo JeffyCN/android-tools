@@ -165,6 +165,12 @@ static struct func_desc hs_descriptors = {
     },
 };
 
+#ifdef __riscv
+#define ADB_SS_MAX_BURST 2
+#else
+#define ADB_SS_MAX_BURST 4
+#endif
+
 static struct ss_func_desc ss_descriptors = {
     .intf = {
         .bLength = sizeof(ss_descriptors.intf),
@@ -186,7 +192,7 @@ static struct ss_func_desc ss_descriptors = {
     .source_comp = {
         .bLength = sizeof(ss_descriptors.source_comp),
         .bDescriptorType = USB_DT_SS_ENDPOINT_COMP,
-        .bMaxBurst = 4,
+        .bMaxBurst = ADB_SS_MAX_BURST,
     },
     .sink = {
         .bLength = sizeof(ss_descriptors.sink),
@@ -198,7 +204,7 @@ static struct ss_func_desc ss_descriptors = {
     .sink_comp = {
         .bLength = sizeof(ss_descriptors.sink_comp),
         .bDescriptorType = USB_DT_SS_ENDPOINT_COMP,
-        .bMaxBurst = 4,
+        .bMaxBurst = ADB_SS_MAX_BURST,
     },
 };
 
