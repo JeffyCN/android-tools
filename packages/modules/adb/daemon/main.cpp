@@ -57,7 +57,6 @@
 #include "socket_spec.h"
 #include "transport.h"
 
-#include "daemon/jdwp_service.h"
 #include "daemon/mdns.h"
 #include "daemon/watchdog.h"
 
@@ -300,10 +299,6 @@ int adbd_main(int server_port) {
     }
 
     LOG(INFO) << "adbd started";
-
-    D("adbd_main(): pre init_jdwp()");
-    init_jdwp();
-    D("adbd_main(): post init_jdwp()");
 
     D("Event loop starting");
     fdevent_loop();

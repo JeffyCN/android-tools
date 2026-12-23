@@ -248,13 +248,7 @@ struct SourceSocket : public ServiceSocket {
 };
 
 asocket* daemon_service_to_socket(std::string_view name, atransport* transport) {
-    if (name == "jdwp") {
-        return create_jdwp_service_socket();
-    } else if (name == "track-jdwp") {
-        return create_jdwp_tracker_service_socket();
-    } else if (name == "track-app") {
-        return create_app_tracker_service_socket();
-    } else if (android::base::ConsumePrefix(&name, "sink:")) {
+    if (android::base::ConsumePrefix(&name, "sink:")) {
         uint64_t byte_count = 0;
         if (!ParseUint(&byte_count, name)) {
             return nullptr;
@@ -322,12 +316,6 @@ unique_fd daemon_service_to_fd(std::string_view name, atransport* transport) {
 
     if (android::base::ConsumePrefix(&name, "dev:")) {
         return unique_fd{unix_open(name, O_RDWR | O_CLOEXEC)};
-    } else if (android::base::ConsumePrefix(&name, "jdwp:")) {
-        pid_t pid;
-        if (!ParseUint(&pid, name)) {
-            return unique_fd{};
-        }
-        return create_jdwp_connection_fd(pid);
     } else if (android::base::ConsumePrefix(&name, "shell")) {
         return ShellService(name, transport);
     } else if (android::base::ConsumePrefix(&name, "exec:")) {

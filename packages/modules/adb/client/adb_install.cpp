@@ -37,7 +37,6 @@
 #include "adb_utils.h"
 #include "client/file_sync_client.h"
 #include "commandline.h"
-#include "fastdeploy.h"
 #include "incremental.h"
 #include "sysdeps.h"
 
@@ -431,8 +430,7 @@ static std::vector<const char*> parse_install_mode(std::vector<const char*> argv
 }
 
 static std::vector<const char*> parse_fast_deploy_mode(
-        std::vector<const char*> argv, bool* use_fastdeploy,
-        FastDeploy_AgentUpdateStrategy* agent_update_strategy) {
+        std::vector<const char*> argv, bool* use_fastdeploy, void* /* unused */) {
     *use_fastdeploy = false;
 
     std::vector<const char*> passthrough;

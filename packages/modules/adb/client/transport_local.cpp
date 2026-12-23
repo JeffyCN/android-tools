@@ -259,8 +259,8 @@ struct EmulatorConnection : public FdConnection {
 };
 
 /* Only call this function if you already hold local_transports_lock. */
-static atransport* find_emulator_transport_by_adb_port_locked(int adb_port)
-        REQUIRES(local_transports_lock) {
+static atransport* REQUIRES(local_transports_lock)
+        find_emulator_transport_by_adb_port_locked(int adb_port) {
     auto it = local_transports.find(adb_port);
     if (it == local_transports.end()) {
         return nullptr;

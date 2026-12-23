@@ -16,6 +16,7 @@
 
 #include "adb_wifi.h"
 
+#include <algorithm>
 #include <fstream>
 #include <random>
 #include <thread>
@@ -27,7 +28,6 @@
 #include "client/pairing/pairing_client.h"
 
 #include "adb_auth.h"
-#include "adb_known_hosts.pb.h"
 #include "adb_mdns.h"
 #include "adb_utils.h"
 #include "client/adb_client.h"
@@ -98,7 +98,11 @@ static std::string get_user_known_hosts_path() {
     return adb_get_android_dir_path() + OS_PATH_SEPARATOR + "adb_known_hosts.pb";
 }
 
-bool load_known_hosts_from_file(const std::string& path, adb::proto::AdbKnownHosts& known_hosts) {
+// The known hosts store is a plain text file with one host guid per line.
+// It replaces the protobuf based format, which is not worth pulling in
+// libprotobuf for.
+static bool load_known_hosts_from_file(const std::string& path,
+                                       std::vector<std::string>& known_hosts) {
     // Check for file existence.
     struct stat buf;
     if (stat(path.c_str(), &buf) == -1) {
@@ -106,16 +110,20 @@ bool load_known_hosts_from_file(const std::string& path, adb::proto::AdbKnownHos
         return false;
     }
 
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(path);
     if (!file) {
         PLOG(ERROR) << "Unable to open [" << path << "].";
         return false;
     }
 
-    if (!known_hosts.ParseFromIstream(&file)) {
-        PLOG(ERROR) << "Failed to parse [" << path << "]. Deleting it as it may be corrupted.";
-        adb_unlink(path.c_str());
-        return false;
+    std::string line;
+    while (std::getline(file, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+            line.pop_back();
+        }
+        if (!line.empty()) {
+            known_hosts.push_back(line);
+        }
     }
 
     return true;
@@ -128,10 +136,11 @@ static bool write_known_host_to_file(std::string& known_host) {
         return false;
     }
 
-    adb::proto::AdbKnownHosts known_hosts;
+    std::vector<std::string> known_hosts;
     load_known_hosts_from_file(path, known_hosts);
-    auto* host_info = known_hosts.add_host_infos();
-    host_info->set_guid(known_host);
+    if (std::find(known_hosts.begin(), known_hosts.end(), known_host) == known_hosts.end()) {
+        known_hosts.push_back(known_host);
+    }
 
     std::unique_ptr<TemporaryFile> temp_file(new TemporaryFile(adb_get_android_dir_path()));
     if (temp_file->fd == -1) {
@@ -139,9 +148,20 @@ static bool write_known_host_to_file(std::string& known_host) {
         return false;
     }
 
-    if (!known_hosts.SerializeToFileDescriptor(temp_file->fd)) {
-        LOG(ERROR) << "Unable to write out adb_knowns_hosts";
-        return false;
+    {
+        FILE* file = fdopen(temp_file->fd, "w");
+        if (file == nullptr) {
+            PLOG(ERROR) << "Unable to write out adb_knowns_hosts";
+            return false;
+        }
+        for (const auto& guid : known_hosts) {
+            fprintf(file, "%s\n", guid.c_str());
+        }
+        if (fclose(file) != 0) {
+            LOG(ERROR) << "Unable to write out adb_knowns_hosts";
+            return false;
+        }
+        temp_file->release();  // fd is owned (and closed) by the FILE*
     }
     temp_file->DoNotRemove();
     std::string temp_file_name(temp_file->path);
@@ -165,17 +185,12 @@ bool adb_wifi_is_known_host(const std::string& host) {
         return false;
     }
 
-    adb::proto::AdbKnownHosts known_hosts;
+    std::vector<std::string> known_hosts;
     if (!load_known_hosts_from_file(path, known_hosts)) {
         return false;
     }
 
-    for (const auto& host_info : known_hosts.host_infos()) {
-        if (host == host_info.guid()) {
-            return true;
-        }
-    }
-    return false;
+    return std::find(known_hosts.begin(), known_hosts.end(), host) != known_hosts.end();
 }
 
 void adb_wifi_pair_device(const std::string& host, const std::string& password,

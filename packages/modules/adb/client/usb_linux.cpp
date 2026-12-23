@@ -73,12 +73,10 @@ struct usb_handle {
 
     // The usbdevfs_urb structure ends in a variable length array of
     // usbdevfs_iso_packet_desc. Since none of the usb calls ever attempt
-    // to fill in those values, ignore this warning.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wgnu-variable-sized-type-not-at-end"
-    usbdevfs_urb urb_in;
-    usbdevfs_urb urb_out;
-#pragma clang diagnostic pop
+    // to fill in those values, wrap the urbs in an array to acknowledge
+    // the trailing flexible array member.
+    usbdevfs_urb urb_in[1];
+    usbdevfs_urb urb_out[1];
 
     bool urb_in_busy = false;
     bool urb_out_busy = false;
@@ -316,7 +314,7 @@ static int usb_bulk_write(usb_handle* h, const void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
     D("++ usb_bulk_write ++");
 
-    usbdevfs_urb* urb = &h->urb_out;
+    usbdevfs_urb* urb = &h->urb_out[0];
     memset(urb, 0, sizeof(*urb));
     urb->type = USBDEVFS_URB_TYPE_BULK;
     urb->endpoint = h->ep_out;
@@ -355,7 +353,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
     D("++ usb_bulk_read ++");
 
-    usbdevfs_urb* urb = &h->urb_in;
+    usbdevfs_urb* urb = &h->urb_in[0];
     memset(urb, 0, sizeof(*urb));
     urb->type = USBDEVFS_URB_TYPE_BULK;
     urb->endpoint = h->ep_in;
@@ -400,7 +398,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
         }
         D("[ urb @%p status = %d, actual = %d ]", out, out->status, out->actual_length);
 
-        if (out == &h->urb_in) {
+        if (out == &h->urb_in[0]) {
             D("[ reap urb - IN complete ]");
             h->urb_in_busy = false;
             if (urb->status != 0) {
@@ -409,7 +407,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
             }
             return urb->actual_length;
         }
-        if (out == &h->urb_out) {
+        if (out == &h->urb_out[0]) {
             D("[ reap urb - OUT compelete ]");
             h->urb_out_busy = false;
             h->cv.notify_all();
@@ -513,10 +511,10 @@ void usb_kick(usb_handle* h) {
             ** but this ensures that a reader blocked on REAPURB
             ** will get unblocked
             */
-            ioctl(h->fd, USBDEVFS_DISCARDURB, &h->urb_in);
-            ioctl(h->fd, USBDEVFS_DISCARDURB, &h->urb_out);
-            h->urb_in.status = -ENODEV;
-            h->urb_out.status = -ENODEV;
+            ioctl(h->fd, USBDEVFS_DISCARDURB, &h->urb_in[0]);
+            ioctl(h->fd, USBDEVFS_DISCARDURB, &h->urb_out[0]);
+            h->urb_in[0].status = -ENODEV;
+            h->urb_out[0].status = -ENODEV;
             h->urb_in_busy = false;
             h->urb_out_busy = false;
             h->cv.notify_all();
