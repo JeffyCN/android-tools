@@ -29,24 +29,55 @@
 
 #define LISTEN_BACKLOG 4
 
+static sockaddr* any_addr4(sockaddr_storage* addr, socklen_t* addrlen, int port) {
+    struct sockaddr_in* addr4 = reinterpret_cast<sockaddr_in*>(addr);
+    *addrlen = sizeof(*addr4);
+
+    addr4->sin_family = AF_INET;
+    addr4->sin_addr.s_addr = htonl(INADDR_ANY);
+    addr4->sin_port = htons(port);
+    return reinterpret_cast<sockaddr*>(addr);
+}
+
+static sockaddr* any_addr6(sockaddr_storage* addr, socklen_t* addrlen, int port) {
+    struct sockaddr_in6* addr6 = reinterpret_cast<sockaddr_in6*>(addr);
+    *addrlen = sizeof(*addr6);
+
+    addr6->sin6_family = AF_INET6;
+    addr6->sin6_addr = in6addr_any;
+    addr6->sin6_port = htons(port);
+    return reinterpret_cast<sockaddr*>(addr);
+}
+
 /* open listen() port on any interface */
 int socket_inaddr_any_server(int port, int type)
 {
-    struct sockaddr_in6 addr;
+    struct sockaddr_storage addr_storage = {};
+    socklen_t addrlen = sizeof(addr_storage);
+    sockaddr* addr;
     int s, n;
+    bool ipv6 = false;
 
-    memset(&addr, 0, sizeof(addr));
-    addr.sin6_family = AF_INET6;
-    addr.sin6_port = htons(port);
-    addr.sin6_addr = in6addr_any;
+retry:
+    errno = 0;
 
-    s = socket(AF_INET6, type, 0);
-    if (s < 0) return -1;
+    addr = ipv6 ? any_addr6(&addr_storage, &addrlen, port)
+                : any_addr4(&addr_storage, &addrlen, port);
+
+    s = socket(ipv6 ? AF_INET6 : AF_INET, type, 0);
+    if (s < 0) {
+        /* Try IPv4 first, use IPv6 as a fallback. */
+        if (!ipv6 && errno == EAFNOSUPPORT) {
+            ipv6 = true;
+            goto retry;
+        }
+        return -1;
+    }
 
     n = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *) &n, sizeof(n));
 
-    if (bind(s, (struct sockaddr *) &addr, sizeof(addr)) < 0) {
+    if (bind(s, addr, addrlen) < 0) {
         close(s);
         return -1;
     }

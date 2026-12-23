@@ -44,6 +44,7 @@
 #include <log/log_properties.h>
 
 #include "adb.h"
+#include "adb_auth.h"
 #include "adb_io.h"
 #include "adb_unique_fd.h"
 #include "adb_utils.h"
@@ -265,6 +266,19 @@ asocket* daemon_service_to_socket(std::string_view name, atransport* transport) 
     return nullptr;
 }
 
+#ifndef __ANDROID__
+void auth_finished(int exit_code, void* userdata) {
+    if (exit_code) return;
+
+    atransport* t = static_cast<atransport*>(userdata);
+    t->SetFeatures(FEATURE_AUTHED);
+
+    /* Update features to enable shell v2 */
+    send_connect(t);
+}
+
+#endif
+
 unique_fd daemon_service_to_fd(std::string_view name, atransport* transport) {
     ADB_LOG(Service) << "transport " << transport->serial_name() << " opening service " << name;
 
@@ -311,6 +325,44 @@ unique_fd daemon_service_to_fd(std::string_view name, atransport* transport) {
                                      std::bind(restart_tcp_service, std::placeholders::_1, port));
     } else if (name.starts_with("usb:")) {
         return create_service_thread("usb", restart_usb_service);
+    }
+#endif
+
+#ifndef __ANDROID__
+    if (android::base::ConsumePrefix(&name, AUTH_CUSTOM)) {
+        return StartSubprocess(auth_command, nullptr, SubprocessType::kPty,
+                               SubprocessProtocol::kNone, auth_finished,
+                               reinterpret_cast<void*>(const_cast<atransport*>(transport)));
+    } else if (android::base::ConsumePrefix(&name, AUTH_REQUIRED)) {
+        return create_service_thread("auth-required", [](unique_fd fd) {
+            WriteFdExactly(fd.get(), "login with \"adb shell\" to continue.\r\n");
+        });
+    } else if (android::base::ConsumePrefix(&name, "remount:")) {
+        return create_service_thread("remount", [](unique_fd fd) {
+            const char* username = getenv("ADBD_USER");
+            if (username != nullptr && strcmp(username, "root")) {
+                WriteFdExactly(fd.get(), "Not running as root.\n");
+                return;
+            }
+            if (system("/usr/bin/mount -o remount,rw /") != 0) {
+                WriteFdExactly(fd.get(), "remount failed\n");
+                return;
+            }
+            WriteFdExactly(fd.get(), "remount succeeded\n");
+        });
+    } else if (android::base::ConsumePrefix(&name, "reboot:")) {
+        std::string arg(name);
+        return create_service_thread("reboot", [arg](unique_fd fd) {
+            sync();
+            std::string cmd = "/sbin/reboot " + arg;
+            if (system(cmd.c_str())) {
+                WriteFdFmt(fd.get(), "reboot (%s) failed\n", cmd.c_str());
+                return;
+            }
+            /* Don't return early. Give the reboot command time to take effect
+             * to avoid messing up scripts which do "adb reboot && adb wait-for-device" */
+            while (true) pause();
+        });
     }
 #endif
 

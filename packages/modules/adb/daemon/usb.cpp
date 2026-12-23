@@ -445,6 +445,7 @@ struct UsbFfsConnection : public Connection {
 
             std::this_thread::sleep_for(100ms);
 
+#ifdef __ANDROID__
             rc = pthread_kill(worker_thread_handle, 0);
             if (rc == 0) {
                 continue;
@@ -453,6 +454,10 @@ struct UsbFfsConnection : public Connection {
             } else {
                 LOG(ERROR) << "failed to send interruption signal to worker: " << strerror(rc);
             }
+#else
+            /* pthread_kill would not return ESRCH in glibc 2.34+ */
+            break;
+#endif
         }
 
         worker_thread_.join();

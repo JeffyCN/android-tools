@@ -280,12 +280,14 @@ static bool adbd_auth_generate_token(void* token, size_t token_size) {
 }
 
 void adbd_cloexec_auth_socket() {
+#ifdef __ANDROID__
     int fd = android_get_control_socket("adbd");
     if (fd == -1) {
         PLOG(ERROR) << "Failed to get adbd socket";
         return;
     }
     fcntl(fd, F_SETFD, FD_CLOEXEC);
+#endif
 }
 
 static void adbd_auth_key_authorized(void* arg, uint64_t id) {
@@ -321,7 +323,19 @@ static void adbd_key_removed(const char* public_key, size_t len) {
     kick_all_transports_by_auth_key(auth_key);
 }
 
+#ifndef __ANDROID__
+const char* auth_command = "/bin/false";
+
+bool adbd_auth_custom_supported(void) {
+    return access(auth_command, X_OK) == 0;
+}
+#endif
+
 void adbd_auth_init(void) {
+#ifndef __ANDROID__
+    auth_command = getenv("ADBD_AUTH_COMMAND") ?: "/usr/bin/adbd-auth.sh";
+#endif
+
     AdbdAuthCallbacksV1 cb;
     cb.version = 1;
     cb.key_authorized = adbd_auth_key_authorized;
@@ -359,13 +373,22 @@ void adbd_auth_verified(atransport* t) {
 
 static void adb_disconnected(void* unused, atransport* t) {
     LOG(INFO) << "ADB disconnect";
-    CHECK(t->auth_id.has_value());
+    if (!t->auth_id.has_value()) {
+        return;
+    }
     adbd_auth_notify_disconnect(auth_ctx, t->auth_id.value());
 }
 
 void adbd_auth_confirm_key(atransport* t) {
     LOG(INFO) << "prompting user to authorize key";
     t->AddDisconnect(&adb_disconnect);
+#ifndef __ANDROID__
+    /* Try custom authentication later */
+    if (adbd_auth_custom_supported()) {
+        adbd_auth_verified(t);
+        return;
+    }
+#endif
     if (adbd_auth_prompt_user_with_id) {
         t->auth_id = adbd_auth_prompt_user_with_id(auth_ctx, t->auth_key.data(), t->auth_key.size(),
                                                    transport_to_callback_arg(t));
@@ -376,7 +399,13 @@ void adbd_auth_confirm_key(atransport* t) {
 }
 
 void adbd_notify_framework_connected_key(atransport* t) {
+#ifndef __ANDROID__
+    /* There is no framework to notify on Linux, and the key has not been
+     * verified by the custom auth yet. */
+    return;
+#else
     t->auth_id = adbd_auth_notify_auth(auth_ctx, t->auth_key.data(), t->auth_key.size());
+#endif
 }
 
 int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {

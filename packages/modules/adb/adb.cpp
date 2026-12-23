@@ -35,6 +35,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -262,7 +263,7 @@ static void send_close(unsigned local, unsigned remote, atransport *t)
     send_packet(p, t);
 }
 
-std::string get_connection_string() {
+std::string get_connection_string(atransport* t) {
     std::vector<std::string> connection_properties;
 
 #if !ADB_HOST
@@ -278,8 +279,18 @@ std::string get_connection_string() {
     }
 #endif
 
+    FeatureSet features = supported_features();
+
+#if !ADB_HOST
+    /* Force using raw shell for authentication noticing */
+    if (auth_required && !t->has_feature(FEATURE_AUTHED)) {
+        features.erase(std::remove(features.begin(), features.end(), std::string(kFeatureShell2)),
+                       features.end());
+    }
+#endif
+
     connection_properties.push_back(android::base::StringPrintf(
-        "features=%s", FeatureSetToString(supported_features()).c_str()));
+        "features=%s", FeatureSetToString(features).c_str()));
 
     return android::base::StringPrintf(
         "%s::%s", adb_device_banner,
@@ -305,7 +316,7 @@ void send_connect(atransport* t) {
     cp->msg.arg0 = A_VERSION;
     cp->msg.arg1 = t->get_max_payload();
 
-    std::string connection_str = get_connection_string();
+    std::string connection_str = get_connection_string(t);
     // Connect and auth packets are limited to MAX_PAYLOAD_V1 because we don't
     // yet know how much data the other size is willing to accept.
     if (connection_str.length() > MAX_PAYLOAD_V1) {
@@ -449,6 +460,13 @@ void handle_packet(apacket *p, atransport *t)
                     t->failed_auth_attempts = 0;
                     t->auth_key = auth_key;
                     adbd_notify_framework_connected_key(t);
+#if !ADB_HOST
+                    {
+                        FeatureSet features = t->features();
+                        features.push_back(FEATURE_AUTHED);
+                        t->SetFeatures(FeatureSetToString(features));
+                    }
+#endif
                 } else {
                     if (t->failed_auth_attempts++ > 256) std::this_thread::sleep_for(1s);
                     send_auth_request(t);
@@ -498,6 +516,25 @@ void handle_packet(apacket *p, atransport *t)
                        << t->serial_name();
         }
 #endif
+#if !ADB_HOST
+        if (auth_required && !t->has_feature(FEATURE_AUTHED)) {
+            if (!adbd_auth_custom_supported()) {
+                /* Should not reach here */
+                t->SetConnectionState(kCsOffline);
+                handle_offline(t);
+                break;
+            }
+
+            /* Try custom authentication */
+            if (address.starts_with("shell:")) {
+                if (t->failed_auth_attempts++ > 3) std::this_thread::sleep_for(1s);
+                address = AUTH_CUSTOM;
+            } else if (!address.starts_with("reboot:")) {
+                address = AUTH_REQUIRED;
+            }
+        }
+#endif
+
         asocket* s = create_local_service_socket(address, t);
         if (s == nullptr) {
             send_close(0, p->msg.arg0, t);

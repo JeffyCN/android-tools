@@ -50,7 +50,19 @@ void adb_auth_tls_handshake(atransport* t);
 
 #else // !ADB_HOST
 
+#ifndef __ANDROID__
+#define FEATURE_AUTHED "authed"
+
+#define AUTH_CUSTOM "auth:custom"
+#define AUTH_REQUIRED "auth:required"
+#endif
+
 extern bool auth_required;
+#ifndef __ANDROID__
+extern const char* auth_command;
+
+bool adbd_auth_custom_supported(void);
+#endif
 extern bool socket_access_allowed;
 
 void adbd_auth_init(void);

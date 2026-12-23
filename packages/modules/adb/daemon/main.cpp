@@ -197,6 +197,8 @@ static void setup_adb(const std::vector<std::string>& addrs) {
 int adbd_main(int server_port) {
     umask(0);
 
+    /* The SIGINT would be ignored by default when running as a service */
+    signal(SIGINT, SIG_DFL);
     signal(SIGPIPE, SIG_IGN);
 
 #if defined(__BIONIC__)
@@ -227,7 +229,8 @@ int adbd_main(int server_port) {
 #endif
     }
 #else
-    auth_required = false;
+    /* Allow overriding with ADB_SECURE=1 (adbd secure mode) */
+    auth_required = getenv("ADB_SECURE") != nullptr;
 #endif
 
     // Our external storage path may be different than apps, since
@@ -253,19 +256,7 @@ int adbd_main(int server_port) {
     // adbd_auth_init will spawn a thread, so we need to defer it until after selinux transitions.
     adbd_auth_init();
 
-    bool is_usb = false;
-
-#if defined(__linux__)
-    if (access(USB_FFS_ADB_EP0, F_OK) == 0) {
-        // Listen on USB.
-        usb_init();
-        is_usb = true;
-    }
-#endif
-
-    // If one of these properties is set, also listen on that port.
-    // If one of the properties isn't set and we couldn't listen on usb, listen
-    // on the default port.
+    // If a TCP port is configured, listen on that port and skip USB.
     std::vector<std::string> addrs;
     std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
     if (prop_addr.empty()) {
@@ -275,8 +266,13 @@ int adbd_main(int server_port) {
         }
 
 #if !defined(__ANDROID__)
-        if (prop_port.empty() && getenv("ADBD_PORT")) {
-            prop_port = getenv("ADBD_PORT");
+        if (prop_port.empty()) {
+            // ADBD_PORT is the upstream name, ADB_TCP_PORT is kept for
+            // compatibility with the buildroot config.
+            const char* env_port = getenv("ADBD_PORT") ?: getenv("ADB_TCP_PORT");
+            if (env_port) {
+                prop_port = env_port;
+            }
         }
 #endif
 
@@ -287,13 +283,23 @@ int adbd_main(int server_port) {
             addrs.push_back(android::base::StringPrintf("tcp:%d", port));
             addrs.push_back(android::base::StringPrintf("vsock:%d", port));
             setup_adb(addrs);
-        } else if (!is_usb) {
-            // Listen on default port.
-            addrs.push_back(
-                    android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
-            addrs.push_back(
-                    android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
-            setup_adb(addrs);
+        } else {
+            // No TCP port configured - try USB. If USB isn't available, fall
+            // back to the default TCP port.
+            bool is_usb = false;
+            if (access(USB_FFS_ADB_EP0, F_OK) == 0) {
+                // Listen on USB.
+                usb_init();
+                is_usb = true;
+            }
+            if (!is_usb) {
+                // Listen on default port.
+                addrs.push_back(android::base::StringPrintf(
+                        "tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+                addrs.push_back(android::base::StringPrintf(
+                        "vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+                setup_adb(addrs);
+            }
         }
     } else {
         addrs = android::base::Split(prop_addr, ",");

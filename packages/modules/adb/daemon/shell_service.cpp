@@ -84,6 +84,7 @@
 #include <errno.h>
 #include <paths.h>
 #include <pty.h>
+#include <grp.h>
 #include <pwd.h>
 #include <termios.h>
 
@@ -158,7 +159,8 @@ struct SubprocessPollfds {
 class Subprocess {
   public:
     Subprocess(std::string command, const char* terminal_type, SubprocessType type,
-               SubprocessProtocol protocol, bool make_pty_raw);
+               SubprocessProtocol protocol, bool make_pty_raw, exit_func exit_func = nullptr,
+               void* userdata = nullptr);
     ~Subprocess();
 
     const std::string& command() const { return command_; }
@@ -210,16 +212,22 @@ class Subprocess {
     std::unique_ptr<ShellProtocol> input_, output_;
     size_t input_bytes_left_ = 0;
 
+    exit_func exit_func_ = nullptr;
+    void* userdata_ = nullptr;
+
     DISALLOW_COPY_AND_ASSIGN(Subprocess);
 };
 
 Subprocess::Subprocess(std::string command, const char* terminal_type, SubprocessType type,
-                       SubprocessProtocol protocol, bool make_pty_raw)
+                       SubprocessProtocol protocol, bool make_pty_raw, exit_func exit_func,
+                       void* userdata)
     : command_(std::move(command)),
       terminal_type_(terminal_type ? terminal_type : ""),
       type_(type),
       protocol_(protocol),
-      make_pty_raw_(make_pty_raw) {}
+      make_pty_raw_(make_pty_raw),
+      exit_func_(exit_func),
+      userdata_(userdata) {}
 
 Subprocess::~Subprocess() {
     WaitForExit();
@@ -269,12 +277,25 @@ bool Subprocess::ForkAndExec(std::string* error) {
         }
     }
 
+#ifndef __ANDROID__
+    // Switch to specified user
+    const char* username = getenv("ADBD_USER");
+    if (username != nullptr) {
+        struct passwd* pwd = getpwnam(username);
+        if (pwd != nullptr) pw = pwd;
+    }
+#endif
+
     if (pw != nullptr) {
         env["HOME"] = pw->pw_dir;
         env["HOSTNAME"] = GetHostName();
         env["LOGNAME"] = pw->pw_name;
         env["SHELL"] = pw->pw_shell;
+#ifndef __ANDROID__
+        env["TMPDIR"] = "/tmp";
+#else
         env["TMPDIR"] = "/data/local/tmp";
+#endif
         env["USER"] = pw->pw_name;
     }
 
@@ -386,13 +407,38 @@ bool Subprocess::ForkAndExec(std::string* error) {
         }
 #endif
 
-        if (command_.empty()) {
-            // Spawn a login shell if we don't have a command.
-            execle(_PATH_BSHELL, "-" _PATH_BSHELL, nullptr, cenv.data());
-        } else {
-            execle(_PATH_BSHELL, _PATH_BSHELL, "-c", command_.c_str(), nullptr, cenv.data());
+#ifndef __ANDROID__
+        // Switch to specified user
+        if (pw != nullptr && getuid() != pw->pw_uid) {
+            setgid(pw->pw_gid);
+            initgroups(username, pw->pw_gid);
+            setuid(pw->pw_uid);
         }
-        WriteFdExactly(child_error_sfd, "exec '" _PATH_BSHELL "' failed: ");
+#endif
+
+        const char* shell_command = getenv("ADBD_SHELL") ? : _PATH_BSHELL;
+        if (command_.empty()) {
+            const char* login_arg = nullptr;
+
+            if (shell_command != nullptr) {
+                const char* base = strrchr(shell_command, '/');
+                base = base ? base + 1 : shell_command;
+                size_t len = strlen(base);
+                if ((len == 2 && strcmp(base, "sh") == 0) ||
+                    (len >= 3 && base[len - 3] >= 'a' && base[len - 3] <= 'z' &&
+                     base[len - 2] == 's' && base[len - 1] == 'h')) {
+                    login_arg = "-l";
+                }
+            }
+
+            // Spawn a login shell if we don't have a command.
+            execle(shell_command, shell_command, login_arg, nullptr, cenv.data());
+        } else {
+            execle(shell_command, shell_command, "-c", command_.c_str(), nullptr, cenv.data());
+        }
+        WriteFdExactly(child_error_sfd, "exec '");
+        WriteFdExactly(child_error_sfd, shell_command);
+        WriteFdExactly(child_error_sfd, "' failed: ");
         WriteFdExactly(child_error_sfd, strerror(errno));
         child_error_sfd.reset(-1);
         _Exit(1);
@@ -780,6 +826,8 @@ void Subprocess::WaitForExit() {
         }
     }
 
+    if (exit_func_) exit_func_(exit_code, userdata_);
+
     // If we have an open protocol FD send an exit packet.
     if (protocol_sfd_ != -1) {
         output_->data()[0] = exit_code;
@@ -825,7 +873,7 @@ unique_fd ReportError(SubprocessProtocol protocol, const std::string& message) {
 }
 
 unique_fd StartSubprocess(std::string name, const char* terminal_type, SubprocessType type,
-                          SubprocessProtocol protocol) {
+                          SubprocessProtocol protocol, exit_func exit_func, void* userdata) {
     // If we aren't using the shell protocol we must allocate a PTY to properly close the
     // subprocess. PTYs automatically send SIGHUP to the slave-side process when the master side
     // of the PTY closes, which we rely on. If we use a raw pipe, processes that don't read/write,
@@ -842,7 +890,7 @@ unique_fd StartSubprocess(std::string name, const char* terminal_type, Subproces
 
     unique_fd error_fd;
     unique_fd fd = StartSubprocess(std::move(name), terminal_type, type, protocol, make_pty_raw,
-                                   protocol, &error_fd);
+                                   protocol, &error_fd, exit_func, userdata);
     if (fd == -1) {
         return error_fd;
     }
@@ -851,13 +899,14 @@ unique_fd StartSubprocess(std::string name, const char* terminal_type, Subproces
 
 unique_fd StartSubprocess(std::string name, const char* terminal_type, SubprocessType type,
                           SubprocessProtocol protocol, bool make_pty_raw,
-                          SubprocessProtocol error_protocol, unique_fd* error_fd) {
+                          SubprocessProtocol error_protocol, unique_fd* error_fd,
+                          exit_func exit_func, void* userdata) {
     D("starting %s subprocess (protocol=%s, TERM=%s): '%s'",
       type == SubprocessType::kRaw ? "raw" : "PTY",
       protocol == SubprocessProtocol::kNone ? "none" : "shell", terminal_type, name.c_str());
 
     auto subprocess = std::make_unique<Subprocess>(std::move(name), terminal_type, type, protocol,
-                                                   make_pty_raw);
+                                                   make_pty_raw, exit_func, userdata);
     if (!subprocess) {
         LOG(ERROR) << "failed to allocate new subprocess";
         *error_fd = ReportError(error_protocol, "failed to allocate new subprocess");

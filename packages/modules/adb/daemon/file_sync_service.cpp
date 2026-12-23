@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <pwd.h>
 #include <unistd.h>
 #include <utime.h>
 
@@ -860,6 +861,18 @@ static bool handle_sync_command(int fd, std::vector<char>& buffer) {
 
 void file_sync_service(unique_fd fd) {
     std::vector<char> buffer(SYNC_DATA_MAX);
+
+#ifndef __ANDROID__
+    // Switch to specified user
+    const char* username = getenv("ADBD_USER");
+    if (username != nullptr) {
+        struct passwd* pw = getpwnam(username);
+        if (pw != nullptr) {
+            setgid(pw->pw_gid);
+            setuid(pw->pw_uid);
+        }
+    }
+#endif
 
     while (handle_sync_command(fd.get(), buffer)) {
     }

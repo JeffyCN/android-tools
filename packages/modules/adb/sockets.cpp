@@ -473,6 +473,9 @@ asocket* create_local_service_socket(std::string_view name, atransport* transpor
     LOG(VERBOSE) << "LS(" << s->id << "): bound to '" << name << "' via " << fd_value;
 
 #if !ADB_HOST
+#ifndef __ANDROID__
+#define __android_log_is_debuggable() true
+#endif
     if ((name.starts_with("root:") && getuid() != 0 && __android_log_is_debuggable()) ||
         (name.starts_with("unroot:") && getuid() == 0) || name.starts_with("usb:") ||
         name.starts_with("tcpip:")) {

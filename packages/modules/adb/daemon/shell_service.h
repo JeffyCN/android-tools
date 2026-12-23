@@ -32,17 +32,21 @@ enum class SubprocessProtocol {
     kShell,
 };
 
+typedef void (*exit_func)(int exit_code, void* userdata);
+
 // Forks and starts a new shell subprocess. If |name| is empty an interactive
 // shell is started, otherwise |name| is executed non-interactively.
 //
 // Returns an open FD connected to the subprocess or -1 on failure.
 unique_fd StartSubprocess(std::string name, const char* terminal_type, SubprocessType type,
-                          SubprocessProtocol protocol);
+                          SubprocessProtocol protocol, exit_func exit_func = nullptr,
+                          void* userdata = nullptr);
 
 // The same as above but with more fined grained control and custom error handling.
 unique_fd StartSubprocess(std::string name, const char* terminal_type, SubprocessType type,
                           SubprocessProtocol protocol, bool make_pty_raw,
-                          SubprocessProtocol error_protocol, unique_fd* error_fd);
+                          SubprocessProtocol error_protocol, unique_fd* error_fd,
+                          exit_func exit_func = nullptr, void* userdata = nullptr);
 
 // Executes |command| in a separate thread.
 // Sets up in/out and error streams to emulate shell-like behavior.
