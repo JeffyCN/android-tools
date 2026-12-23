@@ -71,10 +71,14 @@ static bool generate_key(const std::string& file) {
     }
     std::string pubkey;
 
-    RSA* rsa = EVP_PKEY_get0_RSA(rsa_2048->GetEvpPkey());
+    // EVP_PKEY_get0_RSA() returns a const pointer with OpenSSL 3, use
+    // EVP_PKEY_get1_RSA() which returns a new reference instead.
+    RSA* rsa = EVP_PKEY_get1_RSA(rsa_2048->GetEvpPkey());
     CHECK(rsa);
 
-    if (!CalculatePublicKey(&pubkey, rsa)) {
+    bool calculated = CalculatePublicKey(&pubkey, rsa);
+    RSA_free(rsa);
+    if (!calculated) {
         LOG(ERROR) << "failed to calculate public key";
         return false;
     }
