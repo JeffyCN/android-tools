@@ -28,7 +28,9 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#if defined(__ANDROID__)
 #include <sys/capability.h>
+#endif
 #include <sys/prctl.h>
 
 #include <memory>

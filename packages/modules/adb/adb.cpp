@@ -61,8 +61,10 @@
 #include "transport.h"
 
 #if !ADB_HOST
+#if defined(__ANDROID__)
 #include <sys/capability.h>
 #include <sys/mount.h>
+#endif
 #include <android-base/properties.h>
 using namespace std::chrono_literals;
 

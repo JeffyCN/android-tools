@@ -96,6 +96,86 @@ static atransport* transport_from_callback_arg(void* id) {
     return t;
 }
 
+/* glibc redirects b64_pton to __b64_pton with a macro; use our own copy
+ * everywhere so that no libresolv dependency is needed. */
+#ifdef b64_pton
+#undef b64_pton
+#endif
+
+/* Based on glibc-2.37-2: resolv/base64.c */
+
+static const char Base64[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static const char Pad64 = '=';
+
+int
+b64_pton(char const* src, u_char* target, size_t targsize)
+{
+    int tarindex, state, ch;
+    char* pos;
+
+    state = 0;
+    tarindex = 0;
+
+    while ((ch = *src++) != '\0') {
+        if (isspace(ch)) /* Skip whitespace anywhere. */
+            continue;
+
+        if (ch == Pad64) break;
+
+        pos = const_cast<char*>(strchr(Base64, ch));
+        if (pos == 0) /* A non-base64 character. */
+            return (-1);
+
+        switch (state) {
+        case 0:
+            if (target) {
+                if ((size_t)tarindex >= targsize) return (-1);
+                target[tarindex] = (pos - Base64) << 2;
+            }
+            state = 1;
+            break;
+        case 1:
+            if (target) {
+                if ((size_t)tarindex + 1 >= targsize) return (-1);
+                target[tarindex] |= (pos - Base64) >> 4;
+                target[tarindex + 1] = ((pos - Base64) & 0x0f) << 4;
+            }
+            tarindex++;
+            state = 2;
+            break;
+        case 2:
+            if (target) {
+                if ((size_t)tarindex + 1 >= targsize) return (-1);
+                target[tarindex] |= (pos - Base64) >> 2;
+                target[tarindex + 1] = ((pos - Base64) & 0x03) << 6;
+            }
+            tarindex++;
+            state = 3;
+            break;
+        case 3:
+            if (target) {
+                if ((size_t)tarindex >= targsize) return (-1);
+                target[tarindex] |= (pos - Base64) & 0x3f;
+            }
+            tarindex++;
+            state = 0;
+            break;
+        }
+    }
+
+    switch (state) {
+    case 0:
+        return (tarindex);
+    case 1:
+    case 3:
+        return (-1);
+    case 2:
+        target[tarindex] = 0;
+        return (tarindex + 1);
+    }
+}
+
 static void IteratePublicKeys(std::function<bool(std::string_view public_key)> f) {
     adbd_auth_get_public_keys(
             auth_ctx,
