@@ -18,10 +18,11 @@
 
 #include <stdint.h>
 
+#include <memory>
 #include <optional>
 #include <vector>
 
-#include <openssl/aead.h>
+#include <openssl/evp.h>
 
 namespace adb {
 namespace pairing {
@@ -53,7 +54,12 @@ class Aes128Gcm {
     size_t DecryptedSize(size_t size);
 
   private:
-    bssl::ScopedEVP_AEAD_CTX context_;
+    struct CtxDeleter {
+        void operator()(EVP_CIPHER_CTX* ctx) { EVP_CIPHER_CTX_free(ctx); }
+    };
+    std::unique_ptr<EVP_CIPHER_CTX, CtxDeleter> context_;
+    // AES-128-GCM session key derived from the shared secret
+    uint8_t session_key_[16];
     // Sequence numbers to use as nonces in the encryption scheme
     uint64_t dec_sequence_ = 0;
     uint64_t enc_sequence_ = 0;
