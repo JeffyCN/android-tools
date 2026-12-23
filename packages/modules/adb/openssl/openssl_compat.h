@@ -50,6 +50,9 @@ inline void SslFree(EVP_PKEY_CTX* p) { EVP_PKEY_CTX_free(p); }
 inline void SslFree(RSA* p) { RSA_free(p); }
 inline void SslFree(SSL* p) { SSL_free(p); }
 inline void SslFree(SSL_CTX* p) { SSL_CTX_free(p); }
+// SPAKE2_CTX comes from the vendored BoringSSL spake2 code
+#include "../spake2/curve25519_api.h"
+inline void SslFree(struct spake2_ctx_st* p) { SPAKE2_CTX_free(p); }
 inline void SslFree(X509* p) { X509_free(p); }
 inline void SslFree(X509_NAME* p) { X509_NAME_free(p); }
 inline void SslFree(X509_EXTENSION* p) { X509_EXTENSION_free(p); }

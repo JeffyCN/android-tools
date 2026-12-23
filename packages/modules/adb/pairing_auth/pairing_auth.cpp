@@ -18,8 +18,9 @@
 
 #include <android-base/logging.h>
 
-#include <openssl/curve25519.h>
-#include <openssl/mem.h>
+#include "../spake2/curve25519_api.h"
+#include "openssl/openssl_compat.h"
+#include "../spake2/boringssl_compat.h"
 
 #include <iomanip>
 #include <sstream>
