@@ -1,0 +1,8 @@
+option('no_ssl', type: 'boolean', value: 'false',
+       description: 'Disable SSL/crypto to reduce size (no RSA/TLS auth)')
+option('compression', type: 'boolean', value: 'false',
+       description: 'Enable the brotli/lz4/zstd adb sync codecs')
+option('client', type: 'boolean', value: 'true',
+       description: 'Build the adb client')
+option('daemon', type: 'boolean', value: 'true',
+       description: 'Build the adbd daemon')
