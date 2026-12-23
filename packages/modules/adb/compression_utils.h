@@ -22,10 +22,12 @@
 
 #include <android-base/logging.h>
 
+#ifndef ADB_NO_COMPRESSION
 #include <brotli/decode.h>
 #include <brotli/encode.h>
 #include <lz4frame.h>
 #include <zstd.h>
+#endif
 
 #include "types.h"
 
@@ -133,6 +135,7 @@ struct NullEncoder final : public Encoder {
     }
 };
 
+#ifndef ADB_NO_COMPRESSION
 struct BrotliDecoder final : public Decoder {
     explicit BrotliDecoder(std::span<char> output_buffer)
         : Decoder(output_buffer),
@@ -175,6 +178,8 @@ struct BrotliDecoder final : public Decoder {
     std::unique_ptr<BrotliDecoderState, void (*)(BrotliDecoderState*)> decoder_;
 };
 
+#endif  // ADB_NO_COMPRESSION
+#ifndef ADB_NO_COMPRESSION
 struct BrotliEncoder final : public Encoder {
     explicit BrotliEncoder(size_t output_block_size)
         : Encoder(output_block_size),
@@ -232,6 +237,8 @@ struct BrotliEncoder final : public Encoder {
     std::unique_ptr<BrotliEncoderState, void (*)(BrotliEncoderState*)> encoder_;
 };
 
+#endif  // ADB_NO_COMPRESSION
+#ifndef ADB_NO_COMPRESSION
 struct LZ4Decoder final : public Decoder {
     explicit LZ4Decoder(std::span<char> output_buffer)
         : Decoder(output_buffer), decoder_(nullptr, nullptr) {
@@ -282,6 +289,8 @@ struct LZ4Decoder final : public Decoder {
     std::unique_ptr<LZ4F_dctx, LZ4F_errorCode_t (*)(LZ4F_dctx*)> decoder_;
 };
 
+#endif  // ADB_NO_COMPRESSION
+#ifndef ADB_NO_COMPRESSION
 struct LZ4Encoder final : public Encoder {
     explicit LZ4Encoder(size_t output_block_size)
         : Encoder(output_block_size), encoder_(nullptr, nullptr) {
@@ -383,6 +392,8 @@ struct LZ4Encoder final : public Encoder {
     IOVector output_buffer_;
 };
 
+#endif  // ADB_NO_COMPRESSION
+#ifndef ADB_NO_COMPRESSION
 struct ZstdDecoder final : public Decoder {
     explicit ZstdDecoder(std::span<char> output_buffer)
         : Decoder(output_buffer), decoder_(ZSTD_createDStream(), ZSTD_freeDStream) {
@@ -433,6 +444,8 @@ struct ZstdDecoder final : public Decoder {
     std::unique_ptr<ZSTD_DStream, size_t (*)(ZSTD_DStream*)> decoder_;
 };
 
+#endif  // ADB_NO_COMPRESSION
+#ifndef ADB_NO_COMPRESSION
 struct ZstdEncoder final : public Encoder {
     explicit ZstdEncoder(size_t output_block_size)
         : Encoder(output_block_size), encoder_(ZSTD_createCStream(), ZSTD_freeCStream) {
@@ -484,3 +497,5 @@ struct ZstdEncoder final : public Encoder {
   private:
     std::unique_ptr<ZSTD_CStream, size_t (*)(ZSTD_CStream*)> encoder_;
 };
+
+#endif  // ADB_NO_COMPRESSION

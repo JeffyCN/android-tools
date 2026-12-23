@@ -274,7 +274,12 @@ static bool handle_send_file_data(borrowed_fd s, unique_fd fd, uint32_t* timesta
     syncmsg msg;
     Block buffer(SYNC_DATA_MAX);
     std::span<char> buffer_span(buffer.data(), buffer.size());
+#ifdef ADB_NO_COMPRESSION
+    std::variant<std::monostate, NullDecoder>
+#else
     std::variant<std::monostate, NullDecoder, BrotliDecoder, LZ4Decoder, ZstdDecoder>
+#endif
+
             decoder_storage;
     Decoder* decoder = nullptr;
 
@@ -283,17 +288,26 @@ static bool handle_send_file_data(borrowed_fd s, unique_fd fd, uint32_t* timesta
             decoder = &decoder_storage.emplace<NullDecoder>(buffer_span);
             break;
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Brotli:
             decoder = &decoder_storage.emplace<BrotliDecoder>(buffer_span);
             break;
+#endif
 
+
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::LZ4:
             decoder = &decoder_storage.emplace<LZ4Decoder>(buffer_span);
             break;
+#endif
 
+
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Zstd:
             decoder = &decoder_storage.emplace<ZstdDecoder>(buffer_span);
             break;
+#endif
+
 
         case CompressionType::Any:
             LOG(FATAL) << "unexpected CompressionType::Any";
@@ -587,6 +601,13 @@ static bool do_send_v2(int s, const std::string& path, std::vector<char>& buffer
     std::optional<CompressionType> compression;
 
     uint32_t orig_flags = msg.send_v2_setup.flags;
+#ifdef ADB_NO_COMPRESSION
+    // Codecs are not available in this build; reject them explicitly.
+    if (msg.send_v2_setup.flags & (kSyncFlagBrotli | kSyncFlagLZ4 | kSyncFlagZstd)) {
+        SendSyncFail(s, "compression is not supported by this build");
+        return false;
+    }
+#else
     if (msg.send_v2_setup.flags & kSyncFlagBrotli) {
         msg.send_v2_setup.flags &= ~kSyncFlagBrotli;
         if (compression) {
@@ -614,6 +635,8 @@ static bool do_send_v2(int s, const std::string& path, std::vector<char>& buffer
         }
         compression = CompressionType::Zstd;
     }
+#endif
+
     if (msg.send_v2_setup.flags & kSyncFlagDryRun) {
         msg.send_v2_setup.flags &= ~kSyncFlagDryRun;
         dry_run = true;
@@ -647,7 +670,12 @@ static bool recv_impl(borrowed_fd s, const char* path, CompressionType compressi
     syncmsg msg;
     msg.data.id = ID_DATA;
 
+#ifdef ADB_NO_COMPRESSION
+    std::variant<std::monostate, NullEncoder>
+#else
     std::variant<std::monostate, NullEncoder, BrotliEncoder, LZ4Encoder, ZstdEncoder>
+#endif
+
             encoder_storage;
     Encoder* encoder;
 
@@ -656,17 +684,23 @@ static bool recv_impl(borrowed_fd s, const char* path, CompressionType compressi
             encoder = &encoder_storage.emplace<NullEncoder>(SYNC_DATA_MAX);
             break;
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Brotli:
             encoder = &encoder_storage.emplace<BrotliEncoder>(SYNC_DATA_MAX);
             break;
+#endif
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::LZ4:
             encoder = &encoder_storage.emplace<LZ4Encoder>(SYNC_DATA_MAX);
             break;
+#endif
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Zstd:
             encoder = &encoder_storage.emplace<ZstdEncoder>(SYNC_DATA_MAX);
             break;
+#endif
 
         case CompressionType::Any:
             LOG(FATAL) << "unexpected CompressionType::Any";

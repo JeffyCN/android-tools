@@ -238,9 +238,15 @@ class SyncConnection {
             have_stat_v2_ = CanUseFeature(*features, kFeatureStat2);
             have_ls_v2_ = CanUseFeature(*features, kFeatureLs2);
             have_sendrecv_v2_ = CanUseFeature(*features, kFeatureSendRecv2);
+#ifdef ADB_NO_COMPRESSION
+            have_sendrecv_v2_brotli_ = false;
+            have_sendrecv_v2_lz4_ = false;
+            have_sendrecv_v2_zstd_ = false;
+#else
             have_sendrecv_v2_brotli_ = CanUseFeature(*features, kFeatureSendRecv2Brotli);
             have_sendrecv_v2_lz4_ = CanUseFeature(*features, kFeatureSendRecv2LZ4);
             have_sendrecv_v2_zstd_ = CanUseFeature(*features, kFeatureSendRecv2Zstd);
+#endif
             have_sendrecv_v2_dry_run_send_ = CanUseFeature(*features, kFeatureSendRecv2DryRunSend);
             std::string error;
             fd.reset(adb_connect("sync:", &error));
@@ -276,6 +282,10 @@ class SyncConnection {
     // algorithm.
     CompressionType ResolveCompressionType(CompressionType compression) const {
         if (compression == CompressionType::Any) {
+#ifdef ADB_NO_COMPRESSION
+            // Codecs are not available in this build.
+            return CompressionType::None;
+#endif
             if (HaveSendRecv2Zstd()) {
                 return CompressionType::Zstd;
             } else if (HaveSendRecv2LZ4()) {
@@ -370,17 +380,23 @@ class SyncConnection {
             case CompressionType::None:
                 break;
 
-            case CompressionType::Brotli:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Brotli:
                 msg.send_v2_setup.flags = kSyncFlagBrotli;
                 break;
+#endif
 
-            case CompressionType::LZ4:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::LZ4:
                 msg.send_v2_setup.flags = kSyncFlagLZ4;
                 break;
+#endif
 
-            case CompressionType::Zstd:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Zstd:
                 msg.send_v2_setup.flags = kSyncFlagZstd;
                 break;
+#endif
 
             case CompressionType::Any:
                 LOG(FATAL) << "unexpected CompressionType::Any";
@@ -421,17 +437,23 @@ class SyncConnection {
             case CompressionType::None:
                 break;
 
-            case CompressionType::Brotli:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Brotli:
                 msg.recv_v2_setup.flags |= kSyncFlagBrotli;
                 break;
+#endif
 
-            case CompressionType::LZ4:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::LZ4:
                 msg.recv_v2_setup.flags |= kSyncFlagLZ4;
                 break;
+#endif
 
-            case CompressionType::Zstd:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Zstd:
                 msg.recv_v2_setup.flags |= kSyncFlagZstd;
                 break;
+#endif
 
             case CompressionType::Any:
                 LOG(FATAL) << "unexpected CompressionType::Any";
@@ -653,7 +675,11 @@ class SyncConnection {
         syncsendbuf sbuf;
         sbuf.id = ID_DATA;
 
-        std::variant<std::monostate, NullEncoder, BrotliEncoder, LZ4Encoder, ZstdEncoder>
+        #ifdef ADB_NO_COMPRESSION
+    std::variant<std::monostate, NullEncoder>
+#else
+    std::variant<std::monostate, NullEncoder, BrotliEncoder, LZ4Encoder, ZstdEncoder>
+#endif
                 encoder_storage;
         Encoder* encoder = nullptr;
         switch (compression) {
@@ -661,17 +687,23 @@ class SyncConnection {
                 encoder = &encoder_storage.emplace<NullEncoder>(SYNC_DATA_MAX);
                 break;
 
-            case CompressionType::Brotli:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Brotli:
                 encoder = &encoder_storage.emplace<BrotliEncoder>(SYNC_DATA_MAX);
                 break;
+#endif
 
-            case CompressionType::LZ4:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::LZ4:
                 encoder = &encoder_storage.emplace<LZ4Encoder>(SYNC_DATA_MAX);
                 break;
+#endif
 
-            case CompressionType::Zstd:
+    #ifndef ADB_NO_COMPRESSION
+        case CompressionType::Zstd:
                 encoder = &encoder_storage.emplace<ZstdEncoder>(SYNC_DATA_MAX);
                 break;
+#endif
 
             case CompressionType::Any:
                 LOG(FATAL) << "unexpected CompressionType::Any";
@@ -1166,7 +1198,11 @@ static bool sync_recv_v2(SyncConnection& sc, const char* rpath, const char* lpat
     uint64_t bytes_copied = 0;
 
     Block buffer(SYNC_DATA_MAX);
+    #ifdef ADB_NO_COMPRESSION
+    std::variant<std::monostate, NullDecoder>
+#else
     std::variant<std::monostate, NullDecoder, BrotliDecoder, LZ4Decoder, ZstdDecoder>
+#endif
             decoder_storage;
     Decoder* decoder = nullptr;
 
@@ -1176,17 +1212,23 @@ static bool sync_recv_v2(SyncConnection& sc, const char* rpath, const char* lpat
             decoder = &decoder_storage.emplace<NullDecoder>(buffer_span);
             break;
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Brotli:
             decoder = &decoder_storage.emplace<BrotliDecoder>(buffer_span);
             break;
+#endif
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::LZ4:
             decoder = &decoder_storage.emplace<LZ4Decoder>(buffer_span);
             break;
+#endif
 
+#ifndef ADB_NO_COMPRESSION
         case CompressionType::Zstd:
             decoder = &decoder_storage.emplace<ZstdDecoder>(buffer_span);
             break;
+#endif
 
         case CompressionType::Any:
             LOG(FATAL) << "unexpected CompressionType::Any";

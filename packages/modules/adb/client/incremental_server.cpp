@@ -21,7 +21,9 @@
 #include <android-base/endian.h>
 #include <android-base/strings.h>
 #include <inttypes.h>
+#ifndef ADB_NO_COMPRESSION
 #include <lz4.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,7 +52,11 @@ static constexpr int8_t kTypeData = 0;
 static constexpr int8_t kTypeHash = 1;
 static constexpr int8_t kCompressionNone = 0;
 static constexpr int8_t kCompressionLZ4 = 1;
+#ifdef ADB_NO_COMPRESSION
+static constexpr int kCompressBound = kBlockSize;
+#else
 static constexpr int kCompressBound = std::max(kBlockSize, LZ4_COMPRESSBOUND(kBlockSize));
+#endif
 static constexpr auto kReadBufferSize = 128 * 1024;
 static constexpr int kPollTimeoutMillis = 300000;  // 5 minutes
 
@@ -433,9 +439,11 @@ auto IncrementalServer::SendDataBlock(FileId fileId, BlockIdx blockIdx, bool flu
 
     BlockBuffer<kCompressBound> compressed;
     int16_t compressedSize = 0;
+#ifndef ADB_NO_COMPRESSION
     if (!isZipCompressed) {
         compressedSize = LZ4_compress_default(raw.data, compressed.data, bytesRead, kCompressBound);
     }
+#endif
     int16_t blockSize;
     ResponseHeader* header;
     if (compressedSize > 0 && compressedSize < kCompressedSizeMax) {

@@ -1322,9 +1322,11 @@ const FeatureSet& supported_features() {
             kFeatureRemountShell,
             kFeatureTrackApp,
             kFeatureSendRecv2,
+#ifndef ADB_NO_COMPRESSION
             kFeatureSendRecv2Brotli,
             kFeatureSendRecv2LZ4,
             kFeatureSendRecv2Zstd,
+#endif
             kFeatureSendRecv2DryRunSend,
             kFeatureOpenscreenMdns,
         };
