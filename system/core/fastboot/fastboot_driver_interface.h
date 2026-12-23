@@ -17,6 +17,7 @@
 
 #include <string>
 
+#include <stdint.h>
 #include "android-base/unique_fd.h"
 
 class Transport;

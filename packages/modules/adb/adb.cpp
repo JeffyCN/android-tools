@@ -50,9 +50,6 @@
 #include <android-base/utf8.h>
 #include <diagnose_usb.h>
 
-#include <build/version.h>
-#include <platform_tools_version.h>
-
 #include "adb_auth.h"
 #include "adb_io.h"
 #include "adb_listeners.h"
@@ -103,7 +100,7 @@ std::string adb_version() {
             "Installed as %s\n"
             "Running on %s\n",
             ADB_VERSION_MAJOR, ADB_VERSION_MINOR, ADB_SERVER_VERSION, PLATFORM_TOOLS_VERSION,
-            android::build::GetBuildNumber().c_str(), android::base::GetExecutablePath().c_str(),
+            "debian", android::base::GetExecutablePath().c_str(),
             GetOSVersion().c_str());
 }
 

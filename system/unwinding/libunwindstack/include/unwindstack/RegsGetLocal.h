@@ -123,7 +123,7 @@ inline __attribute__((__always_inline__)) void AsmGetRegs(void* reg_data) {
       : "t1", "memory");
 }
 
-#elif defined(__i386__) || defined(__x86_64__)
+#else
 
 extern "C" void AsmGetRegs(void* regs);
 

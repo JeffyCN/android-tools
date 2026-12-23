@@ -57,7 +57,6 @@ cc_defaults {
 libunwindstack_common_src_files = [
     "AndroidUnwinder.cpp",
     "ArmExidx.cpp",
-    "Demangle.cpp",
     "DexFiles.cpp",
     "DwarfCfa.cpp",
     "DwarfEhFrameWithHdr.cpp",
@@ -80,6 +79,8 @@ libunwindstack_common_src_files = [
     "RegsX86.cpp",
     "RegsX86_64.cpp",
     "RegsRiscv64.cpp",
+    "RegsMips.cpp",
+    "RegsMips64.cpp",
     "Symbols.cpp",
     "ThreadEntry.cpp",
     "ThreadUnwinder.cpp",
@@ -123,10 +124,6 @@ cc_defaults {
 
     static_libs: [
         "libprocinfo",
-    ],
-
-    whole_static_libs: [
-        "librustc_demangle_static",
     ],
 
     shared_libs: [
@@ -291,7 +288,6 @@ cc_defaults {
         "tests/AndroidUnwinderTest.cpp",
         "tests/ArmExidxDecodeTest.cpp",
         "tests/ArmExidxExtractTest.cpp",
-        "tests/DemangleTest.cpp",
         "tests/DexFileTest.cpp",
         "tests/DexFilesTest.cpp",
         "tests/DwarfCfaLogTest.cpp",

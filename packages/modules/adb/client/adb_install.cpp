@@ -180,14 +180,6 @@ static int install_app_streamed(int argc, const char** argv, bool use_fastdeploy
     }
 
     if (use_fastdeploy) {
-        auto metadata = extract_metadata(file);
-        if (metadata.has_value()) {
-            // pass all but 1st (command) and last (apk path) parameters through to pm for
-            // session creation
-            std::vector<const char*> pm_args{argv + 1, argv + argc - 1};
-            auto patchFd = install_patch(pm_args.size(), pm_args.data());
-            return stream_patch(file, std::move(metadata.value()), std::move(patchFd));
-        }
     }
 
     struct stat sb;
@@ -275,16 +267,6 @@ static int install_app_legacy(int argc, const char** argv, bool use_fastdeploy) 
     argv[last_apk] = apk_dest.c_str(); /* destination name, not source location */
 
     if (use_fastdeploy) {
-        auto metadata = extract_metadata(apk_file[0]);
-        if (metadata.has_value()) {
-            auto patchFd = apply_patch_on_device(apk_dest.c_str());
-            int status = stream_patch(apk_file[0], std::move(metadata.value()), std::move(patchFd));
-
-            result = pm_command(argc, argv);
-            delete_device_file(apk_dest);
-
-            return status;
-        }
     }
 
     if (do_sync_push(apk_file, apk_dest.c_str(), false, CompressionType::Any, false)) {
@@ -452,7 +434,6 @@ static std::vector<const char*> parse_fast_deploy_mode(
         std::vector<const char*> argv, bool* use_fastdeploy,
         FastDeploy_AgentUpdateStrategy* agent_update_strategy) {
     *use_fastdeploy = false;
-    *agent_update_strategy = FastDeploy_AgentUpdateDifferentVersion;
 
     std::vector<const char*> passthrough;
     for (auto&& arg : argv) {
@@ -461,11 +442,8 @@ static std::vector<const char*> parse_fast_deploy_mode(
         } else if (arg == "--no-fastdeploy"sv) {
             *use_fastdeploy = false;
         } else if (arg == "--force-agent"sv) {
-            *agent_update_strategy = FastDeploy_AgentUpdateAlways;
         } else if (arg == "--date-check-agent"sv) {
-            *agent_update_strategy = FastDeploy_AgentUpdateNewerTimeStamp;
         } else if (arg == "--version-check-agent"sv) {
-            *agent_update_strategy = FastDeploy_AgentUpdateDifferentVersion;
         } else {
             passthrough.push_back(arg);
         }
@@ -479,12 +457,11 @@ int install_app(int argc, const char** argv) {
     bool incremental_wait = false;
 
     bool use_fastdeploy = false;
-    FastDeploy_AgentUpdateStrategy agent_update_strategy = FastDeploy_AgentUpdateDifferentVersion;
 
     auto unused_argv = parse_install_mode({argv, argv + argc}, &install_mode, &incremental_request,
                                           &incremental_wait);
     auto passthrough_argv =
-            parse_fast_deploy_mode(std::move(unused_argv), &use_fastdeploy, &agent_update_strategy);
+            parse_fast_deploy_mode(std::move(unused_argv), &use_fastdeploy, nullptr);
 
     auto [primary_mode, fallback_mode] =
             calculate_install_mode(install_mode, use_fastdeploy, incremental_request);
@@ -494,14 +471,11 @@ int install_app(int argc, const char** argv) {
         error_exit("Attempting to use streaming install on unsupported device");
     }
 
-    if (use_fastdeploy && get_device_api_level() < kFastDeployMinApi) {
-        fprintf(stderr,
-                "Fast Deploy is only compatible with devices of API version %d or higher, "
-                "ignoring.\n",
-                kFastDeployMinApi);
+    if (use_fastdeploy) {
+        printf("Fast Deploy is unavailable in this build of adb, "
+               "ignoring.\n");
         use_fastdeploy = false;
     }
-    fastdeploy_set_agent_update_strategy(agent_update_strategy);
 
     if (passthrough_argv.size() < 2) {
         error_exit("install requires an apk argument");

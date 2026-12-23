@@ -56,7 +56,7 @@ void usage(const char* message, ...) {
             "\t\t                             image to difffile. (Only valid when encoding).\n");
     fprintf(stderr,
             "\tIf outfile is not specified, an outfile path is constructed from infile,\n");
-    fprintf(stderr, "\twith the apropriate suffix (.pkm or .png).\n");
+    fprintf(stderr, "\twith the appropriate suffix (.pkm or .png).\n");
     exit(1);
 }
 

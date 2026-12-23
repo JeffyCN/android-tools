@@ -491,7 +491,8 @@ std::string GetExecutablePath() {
 #elif defined(__EMSCRIPTEN__)
   abort();
 #else
-#error unknown OS
+#include <stdexcept>
+  throw std::runtime_error(std::string("Unknown OS!"));
 #endif
 }
 

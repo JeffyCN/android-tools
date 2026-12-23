@@ -48,7 +48,9 @@
 
 #include "adb_unique_fd.h"
 #include "adb_utils.h"
+#if defined(__ANDROID__)
 #include "daemon/property_monitor.h"
+#endif
 #include "daemon/usb_ffs.h"
 #include "sysdeps/chrono.h"
 #include "transfer_id.h"
@@ -744,6 +746,7 @@ struct UsbFfsConnection : public Connection {
 static void usb_ffs_open_thread() {
     adb_thread_setname("usb ffs open");
 
+#if defined(__ANDROID__)
     // When the device is acting as a USB host, we'll be unable to bind to the USB gadget on kernels
     // that don't carry a downstream patch to enable that behavior.
     //
@@ -757,6 +760,7 @@ static void usb_ffs_open_thread() {
         // Return false (i.e. break out of PropertyMonitor::Run) when the property != 1.
         return android::base::ParseBool(value) == android::base::ParseBoolResult::kTrue;
     });
+#endif
 
     while (true) {
         unique_fd control;
@@ -767,11 +771,13 @@ static void usb_ffs_open_thread() {
             continue;
         }
 
+#if defined(__ANDROID__)
         if (android::base::GetBoolProperty(kPropertyUsbDisabled, false)) {
             LOG(INFO) << "pausing USB due to " << kPropertyUsbDisabled;
             prop_mon.Run();
             LOG(INFO) << "resuming USB";
         }
+#endif
 
         atransport* transport = new atransport();
         transport->serial = "UsbFfs";

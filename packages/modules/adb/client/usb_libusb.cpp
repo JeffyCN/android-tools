@@ -36,7 +36,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <libusb/libusb.h>
+#include <libusb-1.0/libusb.h>
 
 #include <android-base/file.h>
 #include <android-base/logging.h>

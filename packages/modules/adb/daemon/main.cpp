@@ -225,6 +225,8 @@ int adbd_main(int server_port) {
         auth_required = android::base::GetBoolProperty("ro.adb.secure", false);
 #endif
     }
+#else
+    auth_required = false;
 #endif
 
     // Our external storage path may be different than apps, since
@@ -252,7 +254,7 @@ int adbd_main(int server_port) {
 
     bool is_usb = false;
 
-#if defined(__ANDROID__)
+#if defined(__linux__)
     if (access(USB_FFS_ADB_EP0, F_OK) == 0) {
         // Listen on USB.
         usb_init();

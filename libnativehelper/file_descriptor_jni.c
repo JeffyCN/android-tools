@@ -22,6 +22,7 @@
 #include "ALog-priv.h"
 
 #include "JniConstants.h"
+#define _Nullable
 
 static void EnsureArgumentIsFileDescriptor(JNIEnv* env, jobject instance) {
     ALOG_ALWAYS_FATAL_IF(instance == NULL, "FileDescriptor is NULL");
