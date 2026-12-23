@@ -1315,12 +1315,18 @@ const FeatureSet& supported_features() {
             kFeatureStat2,
             kFeatureLs2,
             kFeatureFixedPushMkdir,
+#ifndef __ANDROID__
+            /* apex/abb/track_app/remount_shell are Android-only services
+             * which do not exist on a plain Linux board. */
+            kFeatureFixedPushSymlinkTimestamp,
+#else
             kFeatureApex,
             kFeatureAbb,
             kFeatureFixedPushSymlinkTimestamp,
             kFeatureAbbExec,
             kFeatureRemountShell,
             kFeatureTrackApp,
+#endif
             kFeatureSendRecv2,
 #ifndef ADB_NO_COMPRESSION
             kFeatureSendRecv2Brotli,
